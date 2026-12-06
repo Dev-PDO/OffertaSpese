@@ -59,3 +59,7 @@ footer{text-align:center}
 .store-name:hover{color:var(--green);text-decoration:underline}
 .store{cursor:pointer}
 .store.sel{border:2px solid var(--green);background:color-mix(in srgb,var(--green) 10%,var(--card))}
+.sbox{position:relative;flex:1 1 240px;display:flex}
+.sbox input{flex:1;padding-right:52px}
+.scan-ico{position:absolute;right:6px;top:50%;transform:translateY(-50%);min-height:38px;width:40px;padding:0;display:grid;place-items:center;background:var(--green);color:#fff;border-radius:8px}
+.search form>button[type=submit]{min-height:48px}

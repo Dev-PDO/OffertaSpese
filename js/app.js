@@ -32,9 +32,12 @@ const refresh = () => { loadStores(); loadOffers(); };
 
 async function loadStores() {
   $('#stores').innerHTML = '<p class="muted">Cerco supermercati vicini…</p>';
-  try { state.stores = await nearbyStores(state.pos, +$('#radius').value); }
-  catch (e) {
-    $('#stores').innerHTML = `<p class="muted">Errore: ${esc(e.message)}. <button class="link" id="retry">Riprova</button></p>`;
+  try {
+    const { list, stale } = await nearbyStores(state.pos, +$('#radius').value);
+    state.stores = list;
+    state.storesStale = stale;
+  } catch (e) {
+    $('#stores').innerHTML = `<p class="muted">Servizio mappe non disponibile al momento (${esc(e.message)}). <button class="link" id="retry">Riprova</button></p>`;
     $('#retry').onclick = loadStores;
     return;
   }
@@ -44,7 +47,8 @@ async function loadStores() {
 
 function renderStores() {
   const flyers = state.flyers || new Map();
-  $('#stores').innerHTML = state.stores.length ? state.stores.map(s => {
+  const note = state.storesStale ? '<p class="muted">Lista salvata l\'ultima volta: il servizio mappe non risponde.</p>' : '';
+  $('#stores').innerHTML = note + (state.stores.length ? state.stores.map(s => {
     const url = flyers.get(keyOf(s.chain || s.name));
     const name = url
       ? `<a class="store-name" href="${esc(url)}" target="_blank" rel="noopener">${esc(s.name)} ↗</a>`
@@ -57,7 +61,7 @@ function renderStores() {
       ${s.hours ? `<div class="muted">${esc(s.hours)}</div>` : ''}
       ${url ? '' : '<div class="muted">Volantino non disponibile</div>'}
       <a class="link" href="https://www.openstreetmap.org/?mlat=${s.lat}&mlon=${s.lon}#map=18/${s.lat}/${s.lon}" target="_blank" rel="noopener">Mappa</a>
-    </div>`;}).join('') : '<p class="muted">Nessun supermercato nel raggio scelto.</p>';
+    </div>`;}).join('') : '<p class="muted">Nessun supermercato nel raggio scelto.</p>');
 }
 
 // ---------- Offerte (Prezzi in Vista, fallback esempio) ----------

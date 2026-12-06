@@ -1,7 +1,13 @@
 // Supermercati vicini da OpenStreetMap (Overpass API, gratuita).
 import { distance } from './geo.js';
 
-const OVERPASS = 'https://overpass-api.de/api/interpreter';
+const ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const cacheKey = (pos, radius) => `offertespesa.stores.${pos.lat.toFixed(2)}.${pos.lon.toFixed(2)}.${radius}`;
 
 // Alias nome/brand OSM -> catena del catalogo prezzi.
 const ALIASES = [
@@ -19,12 +25,35 @@ export function chainOf(tags = {}) {
   return null;
 }
 
+async function queryOverpass(q) {
+  // Prova ogni server, due tentativi ciascuno con attesa crescente (502/503/504/429 sono temporanei).
+  let lastErr;
+  for (const url of ENDPOINTS) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q) });
+        if (r.ok) return (await r.json()).elements;
+        lastErr = new Error('Overpass ' + r.status);
+        if (![429, 500, 502, 503, 504].includes(r.status)) break;
+      } catch (e) { lastErr = e; }
+      await sleep(800 * (attempt + 1));
+    }
+  }
+  throw lastErr || new Error('Overpass non disponibile');
+}
+
 export async function nearbyStores(pos, radius = 2000) {
   const q = `[out:json][timeout:25];nwr["shop"~"^(supermarket|discount)$"](around:${radius},${pos.lat},${pos.lon});out center tags;`;
-  const r = await fetch(OVERPASS, { method: 'POST', body: 'data=' + encodeURIComponent(q) });
-  if (!r.ok) throw new Error('Overpass non disponibile (' + r.status + ')');
-  const { elements } = await r.json();
-  return elements.map(e => {
+  let elements;
+  try {
+    elements = await queryOverpass(q);
+  } catch (e) {
+    // Fallback: ultimo risultato salvato per questa zona e raggio.
+    const cached = localStorage.getItem(cacheKey(pos, radius));
+    if (cached) return { list: JSON.parse(cached), stale: true };
+    throw e;
+  }
+  const list = elements.map(e => {
     const lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
     const t = e.tags || {};
     return {
@@ -37,6 +66,8 @@ export async function nearbyStores(pos, radius = 2000) {
       dist: distance(pos, { lat, lon }),
     };
   }).filter(s => s.lat != null).sort((a, b) => a.dist - b.dist);
+  try { localStorage.setItem(cacheKey(pos, radius), JSON.stringify(list)); } catch {}
+  return { list, stale: false };
 }
 
 export const fmtDist = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
