@@ -1,5 +1,5 @@
 // Service worker: cache solo dei file statici dell'app. Le chiamate ad API esterne (OSM, Prezzi in Vista, Open Food Facts) non vengono mai memorizzate.
-const CACHE = 'offertespesa-v2';
+const CACHE = 'offertespesa-v3';
 const ASSETS = [
   './', './index.html', './styles.css', './manifest.json',
   './js/app.js', './js/geo.js', './js/stores.js', './js/prices.js', './js/cart.js', './js/scanner.js',
