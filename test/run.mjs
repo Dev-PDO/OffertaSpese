@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+const R = process.argv[2];
+globalThis.localStorage = { s:{}, getItem(k){return this.s[k]??null}, setItem(k,v){this.s[k]=String(v)} };
+const res = (status, body, ct='application/json') => ({ ok: status>=200&&status<300, status, headers:new Map([['content-type',ct]]), json: async()=>JSON.parse(body), text: async()=>body });
+let calls=[]; let script=[];
+globalThis.fetch = async (u, o) => { calls.push(String(u)); const f = script.shift(); if(!f) throw new Error('no mock'); return f(u,o); };
+// accelerate sleeps
+const st = globalThis.setTimeout; globalThis.setTimeout = (fn)=>st(fn,0);
+const S = await import(R+'/js/stores.js'); const P = await import(R+'/js/prices.js'); const C = await import(R+'/js/cart.js'); const G = await import(R+'/js/geo.js');
+const t = async (n, f) => { try { await f(); console.log('PASS', n); } catch(e){ console.log('FAIL', n, '-', e.message.split('\n')[0]); } };
+const pos={lat:41.1171,lon:16.8719};
+const xml='<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html><html><body>runtime error</body></html>';
+const ok=JSON.stringify({elements:[{type:'node',id:1,lat:41.118,lon:16.872,tags:{name:'Coop',brand:'Coop'}},{type:'way',id:2,center:{lat:41.12,lon:16.88},tags:{name:'Eurospin'}}]});
+
+await t('Overpass: 200 con XML sul primo server, JSON sul secondo -> lista', async()=>{ calls=[]; script=[()=>res(200,xml,'text/html'),()=>res(200,xml,'text/html'),()=>res(200,ok)]; const r=await S.nearbyStores(pos); assert.equal(r.list.length,2); assert.equal(r.list[0].chain,'Coop'); });
+await t('Overpass: tutti XML -> messaggio utente leggibile (non errore JSON grezzo)', async()=>{ localStorage.s={}; script=Array(6).fill(()=>res(200,xml,'text/html')); try{ await S.nearbyStores({lat:45,lon:9}); assert.fail('no throw'); }catch(e){ assert.ok(!/JSON|token/i.test(e.message), 'msg: '+e.message); } });
+await t('Overpass: tutti XML ma cache presente -> stale', async()=>{ script=[()=>res(200,ok)]; await S.nearbyStores({lat:44,lon:9}); script=Array(6).fill(()=>res(200,xml)); const r=await S.nearbyStores({lat:44,lon:9}); assert.equal(r.stale,true); });
+await t('Overpass: POST con Content-Type form-urlencoded', async()=>{ let ct; script=[(u,o)=>{ct=o.headers?.['Content-Type']||o.headers?.get?.('Content-Type'); return res(200,ok);}]; await S.nearbyStores({lat:43,lon:9}); assert.match(String(ct),/x-www-form-urlencoded/); });
+await t('Overpass: timeout client (AbortSignal) impostato', async()=>{ let sig; script=[(u,o)=>{sig=o.signal; return res(200,ok);}]; await S.nearbyStores({lat:42,lon:9}); assert.ok(sig); });
+await t('chainOf alias', async()=>{ const c=n=>S.chainOf({name:n}); assert.equal(c('Eurospar'),'Despar'); assert.equal(c('Ipercoop Bari'),'Coop'); assert.equal(c('MD'),'MD'); assert.equal(c('Conad City'),'Conad'); assert.equal(c("In's Mercato"),'Ins'); });
+await t('chainOf: Decò / Dok / Alter Discount riconosciuti', async()=>{ for(const n of ['Decò','Dok','Alter Discount']) assert.ok(S.chainOf({name:n}), n); });
+await t('Volantino: OSM "Coop" trova volantino "Coop Alleanza 3.0"', async()=>{ script=[()=>res(200,JSON.stringify({flyers:[{store:'Coop Alleanza 3.0',url:'https://x/coop'},{store:'Decò',url:'https://x/deco'}]}))]; const m=await S.flyersByChain(pos); assert.ok(m.get(S.keyOf('Coop')), 'chiavi: '+[...m.keys()]); });
+await t('Volantino: keyOf toglie accenti (Decò -> deco)', async()=>{ assert.equal(S.keyOf('Decò'),'deco'); });
+await t('fmtDist', async()=>{ assert.equal(S.fmtDist(1234),'1,2 km'); assert.equal(S.fmtDist(234),'230 m'); });
+await t('distance Bari ~1 km', async()=>{ const d=G.distance(pos,{lat:41.1261,lon:16.8719}); assert.ok(d>990&&d<1010,String(d)); });
+const apiOffer={store:'Coop Alleanza 3.0',name:'Pasta',size:'500 g',price_eur:0.79,previous_price_eur:1.2,discount_percent:34,valid_until:'2026-12-10',distance_km:1.2,url:'https://p/1',unit_price_eur:1.58,unit_price_per:'kg'};
+await t('searchOffers: mappatura e parametri', async()=>{ calls=[]; script=[()=>res(200,JSON.stringify({offers:[apiOffer],total:1,pages:1}))]; const r=await P.searchOffers({query:'pasta',pos,radiusKm:2,sort:'price'}); const u=new URL(calls[0]); assert.equal(u.searchParams.get('radius_km'),'2'); assert.equal(r.offers[0].price,0.79); assert.equal(r.offers[0].unit,'1.58 €/kg'); });
+await t('searchOffers: 0 risultati entro 2 km -> allarga raggio automaticamente', async()=>{ calls=[]; script=[()=>res(200,JSON.stringify({offers:[],total:0,pages:0})),()=>res(200,JSON.stringify({offers:[apiOffer],total:1}))]; const r=await P.searchOffers({pos,radiusKm:2,sort:'discount',discounted:true}); assert.ok(r.offers.length>0, 'nessun secondo tentativo, chiamate='+calls.length); });
+await t('searchOffers: 429 -> messaggio', async()=>{ script=[()=>res(429,'{}')]; await assert.rejects(P.searchOffers({pos}),/Troppe richieste/); });
+await t('lookupEan: rete giù -> null/throw gestito', async()=>{ script=[()=>res(404,'{"status":0}')]; assert.equal(await P.lookupEan('123'),null); });
+await t('Cart: add, qty, byStore, totali', async()=>{ localStorage.s={}; const c=new C.Cart(); c.add({id:'a',store:'Coop',price:1.5}); c.add({id:'a',store:'Coop',price:1.5}); c.add({id:'b',store:'Lidl',price:4}); assert.equal(c.count,3); assert.equal(c.total,7); const g=c.byStore(); assert.equal(g[0].store,'Lidl'); assert.equal(g[1].total,3); c.setQty('a',0); assert.equal(c.count,1); });
+await t('Cart: somma float arrotondata (0.1+0.2)', async()=>{ localStorage.s={}; const c=new C.Cart(); c.add({id:'x',store:'A',price:0.1}); c.add({id:'y',store:'A',price:0.2}); assert.equal(c.total,0.3); });
+await t('Cart: persistenza localStorage', async()=>{ const c=new C.Cart(); assert.equal(c.count,2); });

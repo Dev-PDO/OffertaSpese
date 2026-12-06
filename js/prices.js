@@ -30,8 +30,12 @@ async function call(path, params) {
 const geo = pos => pos ? { latitude: pos.lat.toFixed(4), longitude: pos.lon.toFixed(4) } : {};
 
 export async function searchOffers({ query, pos, radiusKm = 15, sort, discounted, stores, limit = 25, page = 1 }) {
-  const j = await call('/offers', { query, ...geo(pos), radius_km: radiusKm, sort, discounted_only: discounted ? 'true' : null, stores, limit, page });
-  return { offers: (j.offers || []).map(fromApi), total: j.total, pages: j.pages, typical: j.typical_price || null, searchUrl: j.search_url, updated: j.updated_at };
+  const params = r => ({ query, ...geo(pos), radius_km: r, sort, discounted_only: discounted ? 'true' : null, stores, limit, page });
+  let j = await call('/offers', params(radiusKm));
+  let widened = false;
+  // Nei piccoli centri 2 km può non avere offerte: si allarga a 15 km e lo si dichiara.
+  if (!j.total && pos && radiusKm < 15) { j = await call('/offers', params(15)); widened = true; }
+  return { offers: (j.offers || []).map(fromApi), total: j.total, pages: j.pages, typical: j.typical_price || null, searchUrl: j.search_url, updated: j.updated_at, widened };
 }
 
 // ---------- Fallback: dati di esempio ----------

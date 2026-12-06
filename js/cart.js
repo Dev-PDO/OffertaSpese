@@ -1,5 +1,6 @@
 // Carrello salvato in localStorage. Ogni voce è un'offerta di un negozio preciso.
 const KEY = 'offertespesa.cart.v2';
+const cents = n => Math.round(n * 100) / 100;
 
 export class Cart {
   constructor(onChange) {
@@ -18,12 +19,12 @@ export class Cart {
   }
   clear() { this.items = []; this.save(); }
   get count() { return this.items.reduce((n, i) => n + i.qty, 0); }
-  get total() { return this.items.reduce((t, i) => t + i.price * i.qty, 0); }
+  get total() { return cents(this.items.reduce((t, i) => t + i.price * i.qty, 0)); }
   // Voci raggruppate per negozio: la lista della spesa per ogni supermercato.
   byStore() {
     const g = new Map();
     for (const i of this.items) g.set(i.store, [...(g.get(i.store) || []), i]);
-    return [...g].map(([store, items]) => ({ store, items, total: items.reduce((t, i) => t + i.price * i.qty, 0) }))
+    return [...g].map(([store, items]) => ({ store, items, total: cents(items.reduce((t, i) => t + i.price * i.qty, 0)) }))
       .sort((a, b) => b.total - a.total);
   }
 }
