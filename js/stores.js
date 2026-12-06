@@ -32,7 +32,11 @@ async function queryOverpass(q) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q) });
-        if (r.ok) return (await r.json()).elements;
+        if (r.ok) {
+          const text = await r.text();
+          try { return JSON.parse(text).elements; }
+          catch { lastErr = new Error('risposta non valida'); break; } // XML/HTML: server sbagliato, passa al successivo
+        }
         lastErr = new Error('Overpass ' + r.status);
         if (![429, 500, 502, 503, 504].includes(r.status)) break;
       } catch (e) { lastErr = e; }

@@ -72,8 +72,13 @@ async function getOffers(opts) {
 
 async function loadOffers() {
   $('#offers').innerHTML = '<p class="muted">Carico le offerte…</p>';
-  const r = await getOffers({ sort: 'discount', discounted: true, stores: state.storeSel });
-  const cnt = r.sample ? '' : `${r.total ?? r.offers.length} offerte entro ${radiusKm()} km`;
+  let r = await getOffers({ sort: 'discount', discounted: true, stores: state.storeSel, radiusKm: Math.max(radiusKm(), 1) });
+  let km = radiusKm();
+  if (!r.sample && !r.offers.length && !state.storeSel) {
+    r = await getOffers({ sort: 'discount', discounted: true, radiusKm: 15 });
+    km = 15;
+  }
+  const cnt = r.sample ? '' : `${r.total ?? r.offers.length} offerte entro ${km} km`;
   $('#offerNote').innerHTML = (state.storeSel ? `Solo ${esc(state.storeSel)} · <button class="link" id="allOffers">Tutte le offerte</button>` : cnt);
   $('#offers').innerHTML = r.offers.map(card).join('') || `<p class="muted">${state.storeSel ? 'Nessuna offerta per ' + esc(state.storeSel) + ' in questa zona.' : 'Nessuna offerta in zona.'}</p>`;
   setSourceNote('#offerSrc', r);
