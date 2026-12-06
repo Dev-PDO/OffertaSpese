@@ -1,5 +1,5 @@
 import { getPosition, geocode, reverseLabel } from './geo.js';
-import { nearbyStores, fmtDist, flyersByChain, flyerFor } from './stores.js';
+import { nearbyStores, cachedStores, fmtDist, flyersByChain, flyerFor } from './stores.js';
 import { searchOffers, sampleOffers, lookupEan, SOURCE } from './prices.js';
 import { Cart } from './cart.js';
 import { startScan, stopScan } from './scanner.js';
@@ -37,24 +37,29 @@ const refresh = () => { loadStores(); loadOffers(); };
 async function loadStores() {
   if (!state.pos) return;
   const id = ++state.req.stores;
-  $('#stores').innerHTML = '<p class="muted">Cerco supermercati vicini…</p>';
+  const radius = +$('#radius').value;
+  // Volantini in parallelo alla lista negozi.
+  const flyersP = flyersByChain(state.pos, Math.max(radiusKm(), 1)).catch(() => null);
+  const cached = cachedStores(state.pos, radius);
+  if (cached) { state.stores = cached; state.stale = false; renderStores(); }
+  else $('#stores').innerHTML = '<p class="muted">Cerco supermercati vicini…</p>';
   let res;
-  try { res = await nearbyStores(state.pos, +$('#radius').value); }
+  try { res = await nearbyStores(state.pos, radius); }
   catch {
     if (id !== state.req.stores) return;
-    $('#stores').innerHTML = '<p class="muted">Servizio mappe non disponibile al momento. <button class="link" id="retry">Riprova</button></p>';
-    $('#retry').onclick = loadStores;
+    if (cached) { state.stale = true; renderStores(); }
+    else {
+      $('#stores').innerHTML = '<p class="muted">Servizio mappe non disponibile al momento. <button class="link" id="retry">Riprova</button></p>';
+      $('#retry').onclick = loadStores;
+    }
     return;
   }
   if (id !== state.req.stores) return;
   state.stores = res.list;
   state.stale = res.stale;
   renderStores();
-  // I volantini arrivano dopo: la lista dei negozi è già visibile.
-  try {
-    const f = await flyersByChain(state.pos, Math.max(radiusKm(), 1));
-    if (id === state.req.stores) { state.flyers = f; renderStores(); }
-  } catch {}
+  const f = await flyersP;
+  if (f && id === state.req.stores) { state.flyers = f; renderStores(); }
 }
 
 function renderStores() {

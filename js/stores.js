@@ -26,41 +26,46 @@ export function chainOf(tags = {}) {
   return null;
 }
 
-// Prova ogni server; due tentativi per server. Risposte non JSON (XML/HTML) passano al server successivo.
+// Richiesta a un server: deve rispondere JSON valido entro 12 s.
+async function askOne(url, q) {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'data=' + encodeURIComponent(q),
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const text = (await r.text()).trim();
+  if (!text.startsWith('{')) throw new Error('risposta non valida');
+  return JSON.parse(text).elements;
+}
+
+// Interroga tutti i server in parallelo: vince il primo che risponde JSON. Due giri in caso di fallimento.
 async function queryOverpass(q) {
   let lastErr;
-  for (const url of ENDPOINTS) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const r = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: 'data=' + encodeURIComponent(q),
-          signal: AbortSignal.timeout(15000),
-        });
-        if (r.ok) {
-          const text = (await r.text()).trim();
-          if (!text.startsWith('{')) { lastErr = new Error('risposta non valida'); break; }
-          return JSON.parse(text).elements;
-        }
-        lastErr = new Error('HTTP ' + r.status);
-        if (![429, 500, 502, 503, 504].includes(r.status)) break;
-      } catch (e) { lastErr = e; }
-      await sleep(800 * (attempt + 1));
-    }
+  for (let round = 0; round < 2; round++) {
+    try { return await Promise.any(ENDPOINTS.map(url => askOne(url, q))); }
+    catch (e) { lastErr = e.errors?.[0] || e; await sleep(1000); }
   }
-  throw lastErr || new Error('servizio non disponibile');
+  throw lastErr;
+}
+
+const queryFor = (pos, radius) =>
+  `[out:json][timeout:12];nwr["shop"~"^(supermarket|discount)$"](around:${radius},${pos.lat},${pos.lon});out center 80;`;
+
+// Ultimo elenco salvato per zona e raggio: si mostra subito mentre si aggiorna.
+export function cachedStores(pos, radius = 2000) {
+  try { const c = localStorage.getItem(cacheKey(pos, radius)); return c ? JSON.parse(c) : null; } catch { return null; }
 }
 
 // Restituisce { list, stale }: stale = true se il servizio non risponde e si usa l'ultimo risultato salvato.
 export async function nearbyStores(pos, radius = 2000) {
-  const q = `[out:json][timeout:25];nwr["shop"~"^(supermarket|discount)$"](around:${radius},${pos.lat},${pos.lon});out center tags;`;
   let elements;
   try {
-    elements = await queryOverpass(q);
+    elements = await queryOverpass(queryFor(pos, radius));
   } catch (e) {
-    const cached = localStorage.getItem(cacheKey(pos, radius));
-    if (cached) return { list: JSON.parse(cached), stale: true };
+    const cached = cachedStores(pos, radius);
+    if (cached) return { list: cached, stale: true };
     throw new Error('servizio mappe non disponibile');
   }
   const list = elements.map(e => {
