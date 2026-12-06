@@ -57,3 +57,5 @@ a{color:var(--green)}
 footer{text-align:center}
 .store-name{font-weight:600;color:var(--ink);text-decoration:none;display:block;margin-bottom:2px}
 .store-name:hover{color:var(--green);text-decoration:underline}
+.store{cursor:pointer}
+.store.sel{border:2px solid var(--green);background:color-mix(in srgb,var(--green) 10%,var(--card))}

@@ -41,7 +41,9 @@ export async function nearbyStores(pos, radius = 2000) {
 
 export const fmtDist = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
 
-// Volantini validi ora nella zona (Prezzi in Vista, /flyers): mappa catena -> url del volantino.
+export const keyOf = s => String(s || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+
+// Volantini validi ora nella zona (Prezzi in Vista, /flyers): mappa nome negozio normalizzato -> url.
 export async function flyersByChain(pos, radiusKm = 15) {
   const u = new URL('https://www.prezzinvista.it/api/v1/flyers');
   u.searchParams.set('latitude', pos.lat.toFixed(4));
@@ -52,6 +54,6 @@ export async function flyersByChain(pos, radiusKm = 15) {
   if (!r.ok) throw new Error('volantini non disponibili');
   const { flyers = [] } = await r.json();
   const map = new Map();
-  for (const f of flyers) if (f.url && !map.has(f.store)) map.set(f.store, f.url);
+  for (const f of flyers) if (f.url) map.set(keyOf(f.store), f.url);
   return map;
 }

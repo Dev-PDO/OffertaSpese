@@ -29,8 +29,8 @@ async function call(path, params) {
 
 const geo = pos => pos ? { latitude: pos.lat.toFixed(4), longitude: pos.lon.toFixed(4) } : {};
 
-export async function searchOffers({ query, pos, radiusKm = 15, sort, discounted, limit = 25, page = 1 }) {
-  const j = await call('/offers', { query, ...geo(pos), radius_km: radiusKm, sort, discounted_only: discounted ? 'true' : null, limit, page });
+export async function searchOffers({ query, pos, radiusKm = 15, sort, discounted, stores, limit = 25, page = 1 }) {
+  const j = await call('/offers', { query, ...geo(pos), radius_km: radiusKm, sort, discounted_only: discounted ? 'true' : null, stores, limit, page });
   return { offers: (j.offers || []).map(fromApi), total: j.total, pages: j.pages, typical: j.typical_price || null, searchUrl: j.search_url, updated: j.updated_at };
 }
 

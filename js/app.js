@@ -1,5 +1,5 @@
 import { getPosition, geocode, reverseLabel } from './geo.js';
-import { nearbyStores, fmtDist, flyersByChain } from './stores.js';
+import { nearbyStores, fmtDist, flyersByChain, keyOf } from './stores.js';
 import { searchOffers, sampleOffers, lookupEan, SOURCE } from './prices.js';
 import { Cart } from './cart.js';
 import { startScan, stopScan } from './scanner.js';
@@ -10,7 +10,7 @@ const eur = n => (+n).toLocaleString('it-IT', { style: 'currency', currency: 'EU
 const day = d => new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
 const COLORS = ['#0f7b4b', '#e8412c', '#2b6cb0', '#b7791f', '#6b46c1', '#2c7a7b'];
 
-const state = { pos: null, stores: [], offers: {} };
+const state = { pos: null, stores: [], offers: {}, storeSel: null };
 const cart = new Cart(renderCart);
 const radiusKm = () => +$('#radius').value / 1000;
 
@@ -38,15 +38,20 @@ async function loadStores() {
     $('#retry').onclick = loadStores;
     return;
   }
-  let flyers = new Map();
-  try { flyers = await flyersByChain(state.pos, Math.max(radiusKm(), 1)); } catch {}
+  try { state.flyers = await flyersByChain(state.pos, Math.max(radiusKm(), 1)); } catch { state.flyers = new Map(); }
+  renderStores();
+}
+
+function renderStores() {
+  const flyers = state.flyers || new Map();
   $('#stores').innerHTML = state.stores.length ? state.stores.map(s => {
-    const url = s.chain && flyers.get(s.chain);
+    const url = flyers.get(keyOf(s.chain || s.name));
     const name = url
       ? `<a class="store-name" href="${esc(url)}" target="_blank" rel="noopener">${esc(s.name)} ↗</a>`
       : `<b>${esc(s.name)}</b>`;
+    const sel = state.storeSel === (s.chain || s.name) ? ' sel' : '';
     return `
-    <div class="store">
+    <div class="store${sel}" data-store="${esc(s.chain || s.name)}">
       ${name}<span class="dist">${fmtDist(s.dist)}</span>
       <div class="muted">${esc(s.address)}</div>
       ${s.hours ? `<div class="muted">${esc(s.hours)}</div>` : ''}
@@ -58,14 +63,15 @@ async function loadStores() {
 // ---------- Offerte (Prezzi in Vista, fallback esempio) ----------
 async function getOffers(opts) {
   try { return { ...(await searchOffers({ pos: state.pos, radiusKm: Math.max(radiusKm(), 1), ...opts })), sample: false }; }
-  catch (e) { console.warn(e); return { offers: await sampleOffers(opts.query), sample: true, error: e.message }; }
+  catch (e) { console.warn(e); return { offers: (await sampleOffers(opts.query)).filter(o => !opts.stores || o.store === opts.stores), sample: true, error: e.message }; }
 }
 
 async function loadOffers() {
   $('#offers').innerHTML = '<p class="muted">Carico le offerte…</p>';
-  const r = await getOffers({ sort: 'discount', discounted: true });
-  $('#offerNote').textContent = r.sample ? '' : `${r.total ?? r.offers.length} offerte entro ${radiusKm()} km`;
-  $('#offers').innerHTML = r.offers.map(card).join('') || '<p class="muted">Nessuna offerta in zona.</p>';
+  const r = await getOffers({ sort: 'discount', discounted: true, stores: state.storeSel });
+  const cnt = r.sample ? '' : `${r.total ?? r.offers.length} offerte entro ${radiusKm()} km`;
+  $('#offerNote').innerHTML = (state.storeSel ? `Solo ${esc(state.storeSel)} · <button class="link" id="allOffers">Tutte le offerte</button>` : cnt);
+  $('#offers').innerHTML = r.offers.map(card).join('') || `<p class="muted">${state.storeSel ? 'Nessuna offerta per ' + esc(state.storeSel) + ' in questa zona.' : 'Nessuna offerta in zona.'}</p>`;
   setSourceNote('#offerSrc', r);
 }
 
@@ -145,6 +151,9 @@ $('#radius').onchange = () => state.pos && refresh();
 
 // ---------- Carrello ----------
 document.addEventListener('click', e => {
+  if (e.target.id === 'allOffers') { state.storeSel = null; renderStores(); loadOffers(); return; }
+  const st = e.target.closest?.('.store');
+  if (st && !e.target.closest('a')) { const n = st.dataset.store; state.storeSel = state.storeSel === n ? null : n; renderStores(); loadOffers(); $('#offers').scrollIntoView({ behavior: 'smooth' }); return; }
   const id = e.target.dataset?.add;
   if (id) { cart.add(state.offers[id]); e.target.textContent = 'Aggiunto ✓'; setTimeout(() => e.target.textContent = 'Aggiungi al carrello', 1200); }
   const q = e.target.dataset?.qty;
