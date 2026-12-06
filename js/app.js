@@ -1,5 +1,5 @@
 import { getPosition, geocode, reverseLabel } from './geo.js';
-import { nearbyStores, fmtDist } from './stores.js';
+import { nearbyStores, fmtDist, flyersByChain } from './stores.js';
 import { searchOffers, sampleOffers, lookupEan, SOURCE } from './prices.js';
 import { Cart } from './cart.js';
 import { startScan, stopScan } from './scanner.js';
@@ -38,13 +38,21 @@ async function loadStores() {
     $('#retry').onclick = loadStores;
     return;
   }
-  $('#stores').innerHTML = state.stores.length ? state.stores.map(s => `
+  let flyers = new Map();
+  try { flyers = await flyersByChain(state.pos, Math.max(radiusKm(), 1)); } catch {}
+  $('#stores').innerHTML = state.stores.length ? state.stores.map(s => {
+    const url = s.chain && flyers.get(s.chain);
+    const name = url
+      ? `<a class="store-name" href="${esc(url)}" target="_blank" rel="noopener">${esc(s.name)} ↗</a>`
+      : `<b>${esc(s.name)}</b>`;
+    return `
     <div class="store">
-      <b>${esc(s.name)}</b><span class="dist">${fmtDist(s.dist)}</span>
+      ${name}<span class="dist">${fmtDist(s.dist)}</span>
       <div class="muted">${esc(s.address)}</div>
       ${s.hours ? `<div class="muted">${esc(s.hours)}</div>` : ''}
+      ${url ? '' : '<div class="muted">Volantino non disponibile</div>'}
       <a class="link" href="https://www.openstreetmap.org/?mlat=${s.lat}&mlon=${s.lon}#map=18/${s.lat}/${s.lon}" target="_blank" rel="noopener">Mappa</a>
-    </div>`).join('') : '<p class="muted">Nessun supermercato nel raggio scelto.</p>';
+    </div>`;}).join('') : '<p class="muted">Nessun supermercato nel raggio scelto.</p>';
 }
 
 // ---------- Offerte (Prezzi in Vista, fallback esempio) ----------
