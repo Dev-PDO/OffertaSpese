@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f7b4b">
+<title>OfferteSpesa</title>
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.gstatic.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="#home">Offerte<b>Spesa</b></a>
+  <button id="cartBtn" class="cart-btn" aria-label="Apri carrello">Carrello <span id="cartCount">0</span></button>
+</header>
+
+<section class="search band">
+  <form id="searchForm" role="search">
+    <input id="q" type="search" placeholder="Cerca un prodotto (es. pasta, latte, caffè)" autocomplete="off">
+    <button type="button" id="scanBtn" class="ghost" aria-label="Scansiona codice a barre">Codice a barre</button>
+    <button type="submit">Cerca</button>
+  </form>
+  <p class="muted loc"><span id="locLine">Rilevamento posizione…</span> <button type="button" id="changeLoc" class="link">Cambia zona</button></p>
+</section>
+
+<main>
+  <section id="results" class="band" hidden>
+    <div class="row-head"><h2 id="resTitle">Risultati</h2><button id="clearRes" class="link">Chiudi</button></div>
+    <div id="resGrid" class="grid"></div>
+    <p id="resSrc" class="sample-note"></p>
+  </section>
+
+  <section class="band">
+    <div class="row-head">
+      <h2>Supermercati vicini</h2>
+      <label class="muted">Raggio
+        <select id="radius"><option value="1000">1 km</option><option value="2000" selected>2 km</option><option value="5000">5 km</option><option value="10000">10 km</option></select>
+      </label>
+    </div>
+    <div id="stores" class="stores"><p class="muted">In attesa della posizione…</p></div>
+  </section>
+
+  <section class="band">
+    <div class="row-head"><h2>Offerte in corso</h2><span id="offerNote" class="muted"></span></div>
+    <div id="offers" class="grid"></div>
+    <p id="offerSrc" class="sample-note"></p>
+  </section>
+</main>
+<footer class="band sample-note">Offerte e prezzi: <a href="https://www.prezzinvista.it/" target="_blank" rel="noopener">Prezzi in Vista</a> · Supermercati: © contributori <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Prodotti da codice a barre: <a href="https://world.openfoodfacts.org/" target="_blank" rel="noopener">Open Food Facts</a></footer>
+
+<aside id="cart" class="drawer" hidden aria-label="Carrello">
+  <div class="row-head"><h2>Carrello</h2><button id="closeCart" class="link">Chiudi</button></div>
+  <div id="cartBody"></div>
+</aside>
+
+<dialog id="scanDlg">
+  <h3>Scansiona il codice a barre</h3>
+  <div id="reader"></div>
+  <form id="eanForm" class="ean">
+    <input id="ean" inputmode="numeric" placeholder="oppure digita il codice EAN">
+    <button type="submit">Cerca</button>
+  </form>
+  <button id="closeScan" class="link">Annulla</button>
+</dialog>
+
+<dialog id="cityDlg">
+  <h3>Posizione non disponibile</h3>
+  <p class="muted">Inserisci città o indirizzo.</p>
+  <form id="cityForm" class="ean"><input id="city" placeholder="es. Via Roma 1, Bari"><button type="submit">Usa</button></form>
+</dialog>
+
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
